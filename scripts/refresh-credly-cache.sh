@@ -53,7 +53,7 @@ TARGET="$DATA_DIR/CredlyBadges.json"
 URL="https://www.credly.com/users/${USERNAME}/badges.json"
 
 mkdir -p "$DATA_DIR"
-TMP="$(mktemp)"
+TMP="$(mktemp "$DATA_DIR/.CredlyBadges.json.XXXXXX")"
 trap 'rm -f "$TMP"' EXIT
 
 echo "Fetching $URL"
@@ -69,17 +69,22 @@ try:
 except Exception as exc:
     print(f"error: response is not valid JSON: {exc}", file=sys.stderr)
     sys.exit(1)
-badges = data.get("data") if isinstance(data, dict) else data
-if not badges:
+# Consumers (badge partials) evaluate .data on the snapshot, so only the
+# {"data": [ ... ]} object shape is safe to persist.
+if not isinstance(data, dict) or not isinstance(data.get("data"), list):
+    print("error: unexpected response shape (expected {\"data\": [...]}) - refusing to overwrite", file=sys.stderr)
+    sys.exit(1)
+if not data["data"]:
     print("error: response contains no badges - refusing to overwrite", file=sys.stderr)
     sys.exit(1)
-print(f"fetched {len(badges)} badge(s)")
+print(f"fetched {len(data['data'])} badge(s)")
 EOF
 then
   echo "error: validation failed - existing $TARGET left untouched" >&2
   exit 1
 fi
 
-mv "$TMP" "$TARGET"
+chmod 644 "$TMP"
+mv -f "$TMP" "$TARGET"
 trap - EXIT
 echo "Refreshed $TARGET (Credly fallback cache for user '$USERNAME')"

@@ -67,3 +67,17 @@ curl -sSL "https://www.credly.com/users/<handle>/badges.json" | jq '.data | leng
 ```
 
 If the response is `0`, the user either has no public badges or the username is wrong. Check by visiting `https://www.credly.com/users/<handle>` in a browser.
+
+## Keeping the `data/` fallback fresh
+
+If the platform API is unreachable at build time, the badge partials log a
+`WARN badges: … STALE badge data …` and fall back to `data/<Platform>Badges.json`.
+Refresh the Credly snapshot with:
+
+```sh
+./themes/hugo-techie-personal/scripts/refresh-credly-cache.sh [username]
+```
+
+Also recommend `[caches.getresource] maxage = "24h"` in the site config —
+Hugo's default `-1` caches `resources.GetRemote` responses forever, which
+makes fresh badges invisible until the cache is cleared.

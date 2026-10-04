@@ -37,21 +37,25 @@
     {{ end }}
     
     {{/* Try API */}}
-    {{ $credlyApiFailed := false }}
     {{ with try (resources.GetRemote $badgeUrl) }}
       {{ if not .Err }}
-        {{ $remoteResource := .Value }}
-        {{ with try ($remoteResource.Content | transform.Unmarshal) }}
+        {{ with try (.Value.Content | transform.Unmarshal) }}
           {{ if not .Err }}
-            {{ $badgesData = .Value }}
+            {{ $apiData := .Value }}
+            {{ $apiBadges := $apiData.data | default $apiData }}
+            {{/* A real Credly response carries data as a non-empty array; an
+               HTTP error page carries a map (message/description) instead */}}
+            {{ if and (reflect.IsSlice $apiBadges) (gt (len $apiBadges) 0) }}
+              {{ $badgesData = $apiData }}
+            {{ else }}
+              {{ warnf "badges: Credly API returned no badge data for %s (HTTP error or unexpected payload)" $badgeUrl }}
+            {{ end }}
           {{ else }}
-            {{ warnf "badges: error parsing Credly badges JSON from API: %s" .Err }}
-            {{ $credlyApiFailed = true }}
+            {{ warnf "badges: Credly API returned an unreadable/empty response body: %s" .Err }}
           {{ end }}
         {{ end }}
       {{ else }}
         {{ warnf "badges: FAILED to fetch Credly badges from %s: %s" $badgeUrl .Err }}
-        {{ $credlyApiFailed = true }}
       {{ end }}
     {{ end }}
 
@@ -59,11 +63,7 @@
     {{ if not $badgesData }}
       {{ $badgesData = hugo.Data.CredlyBadges }}
       {{ if $badgesData }}
-        {{ if $credlyApiFailed }}
-          {{ warnf "badges: Credly API unavailable - showing STALE badge data from data/CredlyBadges.json. Refresh it with: ./themes/hugo-techie-personal/scripts/refresh-credly-cache.sh" }}
-        {{ else }}
-          {{ warnf "badges: using Credly badges from data/CredlyBadges.json (API fetch skipped or returned nothing)" }}
-        {{ end }}
+        {{ warnf "badges: Credly API unavailable - showing STALE badge data from data/CredlyBadges.json. Refresh it with: ./themes/hugo-techie-personal/scripts/refresh-credly-cache.sh" }}
       {{ else }}
         {{ warnf "badges: no Credly badges data available (API fetch failed and data/CredlyBadges.json missing)" }}
       {{ end }}
@@ -143,12 +143,25 @@
     {{ $headers := dict "accept" "application/json, text/plain, */*" "x-signature" $signature "x-timestamp" $timestamp }}
     {{ with try (resources.GetRemote $apiUrl (dict "headers" $headers)) }}
       {{ if not .Err }}
-        {{ $remoteResource := .Value }}
-        {{ with try ($remoteResource.Content | transform.Unmarshal) }}
+        {{ with try (.Value.Content | transform.Unmarshal) }}
           {{ if not .Err }}
-            {{ $badgesData = .Value }}
+            {{ $apiData := .Value }}
+            {{/* Accept a non-empty credential list (top-level or nested under
+               data/credentials); reject HTTP error bodies */}}
+            {{ $apiOk := false }}
+            {{ if reflect.IsSlice $apiData }}
+              {{ $apiOk = gt (len $apiData) 0 }}
+            {{ else if reflect.IsMap $apiData }}
+              {{ $apiOk = or $apiData.data $apiData.credentials }}
+            {{ end }}
+            {{ if $apiOk }}
+              {{ $badgesData = $apiData }}
+            {{ else }}
+              {{ warnf "badges: Accredible API returned no badge data (HTTP error or unexpected payload)" }}
+              {{ $accredibleApiFailed = true }}
+            {{ end }}
           {{ else }}
-            {{ warnf "badges: error parsing Accredible badges JSON from API: %s" .Err }}
+            {{ warnf "badges: Accredible API returned an unreadable/empty response body: %s" .Err }}
             {{ $accredibleApiFailed = true }}
           {{ end }}
         {{ end }}
@@ -162,11 +175,7 @@
     {{ if not $badgesData }}
       {{ $badgesData = hugo.Data.AccredibleBadges }}
       {{ if $badgesData }}
-        {{ if $accredibleApiFailed }}
-          {{ warnf "badges: Accredible API unavailable - showing STALE badge data from data/AccredibleBadges.json" }}
-        {{ else }}
-          {{ warnf "badges: using Accredible badges from data/AccredibleBadges.json (API fetch skipped or returned nothing)" }}
-        {{ end }}
+        {{ warnf "badges: Accredible API unavailable - showing STALE badge data from data/AccredibleBadges.json (no auto-refresh script for Accredible; re-sync it manually)" }}
       {{ else }}
         {{ warnf "badges: no Accredible badges data available (API fetch failed and data/AccredibleBadges.json missing)" }}
       {{ end }}

@@ -53,21 +53,27 @@
          output directory; Hugo cannot write into assets/ at build time. The
          persistent on-disk fallback is data/CredlyBadges.json, refreshed via
          scripts/refresh-credly-cache.sh. */}}
-      {{ with try (.Value | transform.Unmarshal) }}
+      {{ with try (.Value.Content | transform.Unmarshal) }}
         {{ with .Err }}
-          {{ warnf "credly-badges: error parsing Credly badges JSON from API: %s" . }}
+          {{ warnf "credly-badges: Credly API returned an unreadable/empty response body: %s" . }}
           {{ if $cachedFallback }}
             {{ $usingStaleFallback = true }}
           {{ end }}
         {{ else }}
-          {{ $badgesData = .Value }}
+          {{ $apiData := .Value }}
+          {{ $apiBadges := $apiData.data | default $apiData }}
+          {{/* A real Credly response carries data as a non-empty array; an
+             HTTP error page carries a map (message/description) instead */}}
+          {{ if and (reflect.IsSlice $apiBadges) (gt (len $apiBadges) 0) }}
+            {{ $badgesData = $apiData }}
+          {{ else }}
+            {{ warnf "credly-badges: Credly API returned no badge data for %s (HTTP error or unexpected payload)" $badgeUrl }}
+            {{ if $cachedFallback }}
+              {{ $usingStaleFallback = true }}
+            {{ end }}
+          {{ end }}
         {{ end }}
       {{ end }}
-    {{ end }}
-  {{ else }}
-    {{/* GetRemote itself errored outside try (defensive; try normally traps it) */}}
-    {{ if $cachedFallback }}
-      {{ $usingStaleFallback = true }}
     {{ end }}
   {{ end }}
   

@@ -1,0 +1,28 @@
+<div class="oss-contrib-card">
+  {{ $slug := .Get "repo" | lower | replaceRE "/" "-" }}
+  {{ $local := resources.GetMatch (printf "images/oss-contrib/%s.*" $slug) }}
+  {{ $logo := "" }}
+  {{ if $local }}
+    {{ if eq $local.MediaType.SubType "svg" }}
+      {{ $logo = $local.RelPermalink }}
+    {{ else }}
+      {{ $logo = ($local.Fit "512x320 q90").RelPermalink }}
+    {{ end }}
+  {{ else }}
+    {{ $logo = .Get "logo" }}
+  {{ end }}
+  {{ with $logo }}
+  <div class="oss-contrib-logo"><img src="{{ . }}" alt="{{ $.Get "title" }} logo" loading="lazy" /></div>
+  {{ end }}
+  <div class="oss-contrib-head">
+    <a class="oss-contrib-title" href="https://github.com/{{ .Get "repo" }}" target="_blank" rel="noreferrer noopener" title="{{ .Get "full" }}">{{ .Get "title" }}</a>
+    <div class="oss-contrib-badges">
+      <img src="https://flat.badgen.net/github/stars/{{ .Get "repo" }}" alt="GitHub stars for {{ .Get "repo" }}" loading="lazy" />
+      <img src="https://flat.badgen.net/github/forks/{{ .Get "repo" }}" alt="GitHub forks for {{ .Get "repo" }}" loading="lazy" />
+    </div>
+  </div>
+  <div class="oss-contrib-body">
+{{ .Inner | markdownify }}
+  </div>
+  <a class="oss-contrib-link" href="{{ .Get "prurl" }}" target="_blank" rel="noreferrer noopener">{{ .Get "prtext" }} &rarr;</a>
+</div>

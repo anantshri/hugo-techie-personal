@@ -151,6 +151,7 @@ All under `themes/hugo-techie-personal/scripts/`:
 
 - `scaffold-slides.sh` — create `content/slides/<slug>/index.md` for each new PDF in `assets/slides/pdf_files/`.
 - `process-slides.sh` — convert PDFs to WebP slide images, copy PDFs to `static/` for download, update `page_count` frontmatter. Idempotent.
+- `refresh-credly-cache.sh` — re-fetch the Credly badges feed into `data/CredlyBadges.json`, the fallback used when the Credly API is unreachable at build time.
 - `import_twitter.py`, `import_linkedin.py`, `import_instagram.py`, `import_facebook.py` — social takeout importers. See [`import-social-archive`](agents/skills/import-social-archive/SKILL.md).
 - `fetch-related-images.sh` — pre-fetch Open Graph images for `related_links`.
 - `migrate-notist.py`, `migrate-slides.sh` — one-time migration helpers for legacy content. Unlikely to be needed on a new site.

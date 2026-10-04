@@ -614,6 +614,23 @@ Display your Credly badges with automatic API fetching and intelligent caching:
   credly_image_dir = "images/CredlyBadges"  # Default
 ```
 
+**Data freshness:** badges are fetched from the Credly API at every build.
+If the API is unreachable, the build logs a loud `WARN` and falls back to
+`data/CredlyBadges.json`. Keep that snapshot current with:
+
+```sh
+./themes/hugo-techie-personal/scripts/refresh-credly-cache.sh [username]
+```
+
+Also consider capping Hugo's remote-resource cache so `resources.GetRemote`
+re-fetches instead of serving a cached copy forever (Hugo's default is
+`maxage = -1`):
+
+```toml
+[caches.getresource]
+maxage = "24h"
+```
+
 **Usage:**
 ```hugo
 <!-- Display all Credly badges -->
