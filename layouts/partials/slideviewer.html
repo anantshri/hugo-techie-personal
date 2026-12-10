@@ -1,11 +1,26 @@
 {{/* slideviewer.html — Reusable slide viewer component
      Usage: {{ partial "slideviewer.html" (dict "page" . "id" "slide-viewer") }}
      Requires: assets/js/slideviewer.js, assets/css/slides.css
+
+     Slides are PDF pages (slide-NNN.webp) plus optional inline embeds declared in
+     front matter under slides.embeds, inserted between PDF pages:
+
+       slides:
+         page_count: 8
+         embeds:
+           - after: 3                 # inserted after PDF page 3
+             type: asciinema         # asciinema | video
+             url: "https://asciinema.org/a/123456"
+             title: "Live demo"      # optional caption
+           - after: 5
+             type: video
+             url: "https://www.youtube.com/watch?v=VIDEO_ID"
 */}}
 {{- $page := .page -}}
 {{- $id := .id | default "slide-viewer" -}}
 {{- $sizes := .sizes | default "(min-width: 768px) 80vw, 95vw" -}}
 {{- $pageCount := $page.Params.slides.page_count | default 0 -}}
+{{- $embeds := $page.Params.slides.embeds | default slice -}}
 {{- $viewerConf := site.Params.slides.viewer | default dict -}}
 {{- $showGrid := $viewerConf.show_grid_button | default true -}}
 {{- $showFullscreen := $viewerConf.show_fullscreen | default true -}}
@@ -14,12 +29,68 @@
 {{- $pdfDownload := and ($page.Params.slides.pdf) ($page.Params.slides.download_enabled | default true) $showDownload -}}
 
 {{- if gt $pageCount 0 -}}
-<div class="slide-viewer" id="{{ $id }}" data-total="{{ $pageCount }}" tabindex="0">
+  {{/* ---- Build the ordered slot list: PDF page, then any embeds anchored to it ---- */}}
+  {{- $slots := slice -}}
+  {{- $validTypes := slice "asciinema" "video" -}}
+  {{- range $i, $_ := (seq $pageCount) -}}
+    {{- $n := add $i 1 -}}
+    {{- $slots = $slots | append (dict "kind" "image" "page" $n) -}}
+    {{- range $embeds -}}
+      {{- $after := int (.after | default 0) -}}
+      {{- $type := lower (.type | default "video") -}}
+      {{- $url := .url | default "" -}}
+      {{- $src := .embed_url | default "" -}}
+      {{- if and (eq $after $n) (in $validTypes $type) (or $url $src) -}}
+        {{- $native := false -}}
+        {{- if and (not $src) (eq $type "asciinema") -}}
+          {{- $acId := $url -}}
+          {{- with findRESubmatch `asciinema\.org/a/([^/?#]+)` $url 1 -}}
+            {{- $acId = index (index . 0) 1 -}}
+          {{- end -}}
+          {{- $src = printf "https://asciinema.org/a/%s/embed" $acId -}}
+        {{- else if and (not $src) (eq $type "video") -}}
+          {{- with findRESubmatch `(?:youtube\.com/(?:watch\?(?:.*&)?v=|shorts/|embed/)|youtu\.be/)([A-Za-z0-9_-]{11})` $url 1 -}}
+            {{- $src = printf "https://www.youtube-nocookie.com/embed/%s?rel=0" (index (index . 0) 1) -}}
+          {{- end -}}
+          {{- if not $src -}}
+            {{- with findRESubmatch `vimeo\.com/(?:video/)?([0-9]+)` $url 1 -}}
+              {{- $src = printf "https://player.vimeo.com/video/%s" (index (index . 0) 1) -}}
+            {{- end -}}
+          {{- end -}}
+          {{- if not $src -}}
+            {{- if findRE `\.(mp4|webm|ogv|ogg|mov)(\?|$)` $url -}}
+              {{- $native = true -}}
+            {{- end -}}
+            {{- $src = $url -}}
+          {{- end -}}
+        {{- end -}}
+        {{- $slots = $slots | append (dict "kind" $type "src" $src "native" $native "title" (.title | default "") "url" $url) -}}
+      {{- end -}}
+    {{- end -}}
+  {{- end -}}
+  {{/* Validate embed entries once, so typos fail loudly instead of rendering an empty iframe */}}
+  {{- range $embeds -}}
+    {{- $after := int (.after | default 0) -}}
+    {{- $type := lower (.type | default "video") -}}
+    {{- if or (lt $after 1) (gt $after $pageCount) -}}
+      {{- warnf "slides.embeds: 'after' must be between 1 and %d on %s (got %d) — entry skipped" $pageCount $page.RelPermalink $after -}}
+    {{- end -}}
+    {{- if not (in $validTypes $type) -}}
+      {{- warnf "slides.embeds: unknown type %q on %s (use 'asciinema' or 'video') — entry skipped" $type $page.RelPermalink -}}
+    {{- end -}}
+    {{- if and (not (.url | default "")) (not (.embed_url | default "")) -}}
+      {{- warnf "slides.embeds: missing 'url' on %s — entry skipped" $page.RelPermalink -}}
+    {{- end -}}
+  {{- end -}}
+
+{{- $slug := $page.File.ContentBaseName -}}
+{{- $assetsBase := printf "slides/%s" $slug -}}
+<div class="slide-viewer" id="{{ $id }}" data-total="{{ len $slots }}" tabindex="0">
   {{/* Toolbar */}}
   <div class="slide-viewer__toolbar">
     {{- if $showCounter -}}
       <span class="slide-viewer__counter" aria-live="polite">
-        <span class="slide-viewer__current">1</span> / {{ $pageCount }}
+        <span class="slide-viewer__current">1</span> / {{ len $slots }}
       </span>
     {{- end -}}
     <div class="slide-viewer__toolbar-actions">
@@ -57,41 +128,58 @@
       <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="15 18 9 12 15 6"/></svg>
     </button>
     <div class="slide-viewer__slides">
-      {{- $slug := $page.File.ContentBaseName -}}
-      {{- $assetsBase := printf "slides/%s" $slug -}}
-      {{- range $i, $_ := (seq $pageCount) -}}
-        {{- $num := printf "%03d" (add $i 1) -}}
-        {{- $imgPath := printf "%s/slide-%s.webp" $assetsBase $num -}}
-        {{- $orig := resources.Get $imgPath -}}
-        <div class="slide-viewer__slide{{ if eq $i 0 }} slide-viewer__slide--active{{ end }}" data-slide="{{ add $i 1 }}">
-          {{- if $orig -}}
-            {{- $w480  := $orig.Resize "480x webp q100" -}}
-            {{- $w800  := $orig.Resize "800x webp q100" -}}
-            {{- $w1200 := $orig.Resize "1200x webp q100" -}}
-            {{- $w1920 := $orig.Resize "1920x webp q100" -}}
-            <img srcset="{{ $w480.RelPermalink }} 480w, {{ $w800.RelPermalink }} 800w, {{ $w1200.RelPermalink }} 1200w, {{ $w1920.RelPermalink }} 1920w"
-                 sizes="{{ $sizes }}"
-                 src="{{ $w1200.RelPermalink }}"
-                 alt="Slide {{ add $i 1 }} of {{ $page.Title }}"
-                 class="slide-viewer__img"
-                 width="{{ $orig.Width }}" height="{{ $orig.Height }}"
-                 {{ if le $i 1 }}loading="eager"{{ else }}loading="lazy"{{ end }}
-                 decoding="async">
-          {{- else -}}
-            {{/* Fallback: legacy bundle images — no srcset available */}}
-            <picture>
-              <source srcset="{{ $page.RelPermalink }}slides/slide-{{ $num }}-full.webp"
-                      media="(min-width: 1200px)" type="image/webp">
-              <source srcset="{{ $page.RelPermalink }}slides/slide-{{ $num }}-medium.webp"
-                      media="(min-width: 768px)" type="image/webp">
-              <source srcset="{{ $page.RelPermalink }}slides/slide-{{ $num }}-thumb.webp"
-                      type="image/webp">
-              <img src="{{ $page.RelPermalink }}slides/slide-{{ $num }}-medium.jpg"
-                   alt="Slide {{ add $i 1 }} of {{ $page.Title }}"
+      {{- range $idx, $slot := $slots -}}
+        {{- $n := add $idx 1 -}}
+        {{- $isEmbed := ne $slot.kind "image" -}}
+        <div class="slide-viewer__slide{{ if eq $idx 0 }} slide-viewer__slide--active{{ end }}{{ if $isEmbed }} slide-viewer__slide--embed{{ end }}" data-slide="{{ $n }}"{{ if $isEmbed }} data-embed="{{ $slot.kind }}"{{ end }}>
+          {{- if not $isEmbed -}}
+            {{- $num := printf "%03d" $slot.page -}}
+            {{- $imgPath := printf "%s/slide-%s.webp" $assetsBase $num -}}
+            {{- $orig := resources.Get $imgPath -}}
+            {{- if $orig -}}
+              {{- $w480  := $orig.Resize "480x webp q100" -}}
+              {{- $w800  := $orig.Resize "800x webp q100" -}}
+              {{- $w1200 := $orig.Resize "1200x webp q100" -}}
+              {{- $w1920 := $orig.Resize "1920x webp q100" -}}
+              <img srcset="{{ $w480.RelPermalink }} 480w, {{ $w800.RelPermalink }} 800w, {{ $w1200.RelPermalink }} 1200w, {{ $w1920.RelPermalink }} 1920w"
+                   sizes="{{ $sizes }}"
+                   src="{{ $w1200.RelPermalink }}"
+                   alt="Slide {{ $slot.page }} of {{ $page.Title }}"
                    class="slide-viewer__img"
-                   {{ if le $i 1 }}loading="eager"{{ else }}loading="lazy"{{ end }}
+                   width="{{ $orig.Width }}" height="{{ $orig.Height }}"
+                   {{ if le $idx 1 }}loading="eager"{{ else }}loading="lazy"{{ end }}
                    decoding="async">
-            </picture>
+            {{- else -}}
+              {{/* Fallback: legacy bundle images — no srcset available */}}
+              <picture>
+                <source srcset="{{ $page.RelPermalink }}slides/slide-{{ $num }}-full.webp"
+                        media="(min-width: 1200px)" type="image/webp">
+                <source srcset="{{ $page.RelPermalink }}slides/slide-{{ $num }}-medium.webp"
+                        media="(min-width: 768px)" type="image/webp">
+                <source srcset="{{ $page.RelPermalink }}slides/slide-{{ $num }}-thumb.webp"
+                        type="image/webp">
+                <img src="{{ $page.RelPermalink }}slides/slide-{{ $num }}-medium.jpg"
+                     alt="Slide {{ $slot.page }} of {{ $page.Title }}"
+                     class="slide-viewer__img"
+                     {{ if le $idx 1 }}loading="eager"{{ else }}loading="lazy"{{ end }}
+                     decoding="async">
+              </picture>
+            {{- end -}}
+          {{- else -}}
+            {{/* Inline embed: asciinema player, video iframe, or native video file */}}
+            <div class="slide-viewer__embed">
+              {{ with $slot.title }}<div class="slide-viewer__embed-title">{{ . }}</div>{{ end }}
+              {{- if $slot.native -}}
+                <video class="slide-viewer__video" src="{{ $slot.src }}" controls preload="metadata" playsinline></video>
+              {{- else -}}
+                <div class="slide-viewer__embed-frame">
+                  <iframe src="{{ $slot.src }}"
+                          title="{{ $slot.title | default (printf "%s recording" $slot.kind) }}"
+                          loading="lazy" allowfullscreen
+                          allow="autoplay; fullscreen; encrypted-media; picture-in-picture"></iframe>
+                </div>
+              {{- end -}}
+            </div>
           {{- end -}}
         </div>
       {{- end -}}
@@ -105,24 +193,34 @@
   {{- if $showGrid -}}
   <div class="slide-viewer__grid" hidden aria-label="Slide grid overview">
     <div class="slide-viewer__grid-inner">
-      {{- $slug := $page.File.ContentBaseName -}}
-      {{- $assetsBase := printf "slides/%s" $slug -}}
-      {{- range $i, $_ := (seq $pageCount) -}}
-        {{- $num := printf "%03d" (add $i 1) -}}
-        {{- $imgPath := printf "%s/slide-%s.webp" $assetsBase $num -}}
-        {{- $orig := resources.Get $imgPath -}}
-        <button class="slide-viewer__grid-item" data-slide="{{ add $i 1 }}"
-                aria-label="Go to slide {{ add $i 1 }}">
-          {{- if $orig -}}
-            {{- $thumb := $orig.Resize "480x webp q100" -}}
-            <img src="{{ $thumb.RelPermalink }}"
-                 alt="Slide {{ add $i 1 }}" loading="lazy" decoding="async"
-                 width="{{ $thumb.Width }}" height="{{ $thumb.Height }}">
+      {{- range $idx, $slot := $slots -}}
+        {{- $n := add $idx 1 -}}
+        <button class="slide-viewer__grid-item" data-slide="{{ $n }}"
+                aria-label="Go to slide {{ $n }}">
+          {{- if eq $slot.kind "image" -}}
+            {{- $num := printf "%03d" $slot.page -}}
+            {{- $imgPath := printf "%s/slide-%s.webp" $assetsBase $num -}}
+            {{- $orig := resources.Get $imgPath -}}
+            {{- if $orig -}}
+              {{- $thumb := $orig.Resize "480x webp q100" -}}
+              <img src="{{ $thumb.RelPermalink }}"
+                   alt="Slide {{ $n }}" loading="lazy" decoding="async"
+                   width="{{ $thumb.Width }}" height="{{ $thumb.Height }}">
+            {{- else -}}
+              <img src="{{ $page.RelPermalink }}slides/slide-{{ $num }}-thumb.webp"
+                   alt="Slide {{ $n }}" loading="lazy" decoding="async">
+            {{- end -}}
           {{- else -}}
-            <img src="{{ $page.RelPermalink }}slides/slide-{{ $num }}-thumb.webp"
-                 alt="Slide {{ add $i 1 }}" loading="lazy" decoding="async">
+            <span class="slide-viewer__grid-embed">
+              {{- if eq $slot.kind "asciinema" -}}
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="2" y="4" width="20" height="16" rx="2"/><polyline points="6 9 9 12 6 15"/><line x1="12" y1="15" x2="17" y2="15"/></svg>
+              {{- else -}}
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>
+              {{- end -}}
+              <span class="slide-viewer__grid-embed-label">{{ $slot.kind }}</span>
+            </span>
           {{- end -}}
-          <span class="slide-viewer__grid-num">{{ add $i 1 }}</span>
+          <span class="slide-viewer__grid-num">{{ $n }}</span>
         </button>
       {{- end -}}
     </div>

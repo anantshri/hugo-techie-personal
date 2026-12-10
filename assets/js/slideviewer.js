@@ -28,6 +28,7 @@
       if (n === current) return;
 
       slides[current - 1].classList.remove('slide-viewer__slide--active');
+      pauseMedia(slides[current - 1]);
       slides[n - 1].classList.add('slide-viewer__slide--active');
       current = n;
 
@@ -58,6 +59,14 @@
           img.loading = 'eager';
         }
       }
+    }
+
+    // ---- Stop playback when leaving an embed slide ----
+    function pauseMedia(slide) {
+      if (!slide) return;
+      slide.querySelectorAll('video').forEach(function (video) {
+        video.pause();
+      });
     }
 
     // ---- Grid overlay ----
@@ -102,6 +111,10 @@
 
     // ---- Keyboard ----
     viewer.addEventListener('keydown', function (e) {
+      // Let embedded players (video controls, asciinema iframe) handle their own keys
+      if (e.target && e.target.closest && e.target.closest('video, iframe, input, textarea, select')) {
+        return;
+      }
       switch (e.key) {
         case 'ArrowLeft':
         case 'ArrowUp':

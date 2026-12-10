@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- **Inline embeds between slides** — Slide decks can now interleave asciinema recordings and videos with PDF pages via `slides.embeds` front matter
+  - Each entry is inserted after a given PDF page (`after: N`) and joins the deck as a numbered slide, so counter, keyboard/touch navigation, grid overview and fullscreen keep working
+  - `type: asciinema` accepts a recording URL (or bare id) and renders the asciinema player; `type: video` auto-detects YouTube (`watch`, `shorts`, `youtu.be`, `embed`), Vimeo, or plays `mp4`/`webm`/`ogv` files natively
+  - Optional `title` caption and `embed_url` override; out-of-range `after` values are skipped with a build warning
+  - Grid overview shows a labelled placeholder tile for embed slides; navigating away pauses native video playback
+
 ## [2.2.0] - 2026-04-16
 
 ### Added

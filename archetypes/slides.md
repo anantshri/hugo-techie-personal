@@ -22,6 +22,13 @@ slides:
   page_count: 0
   external_url: ""
   download_enabled: true
+  # Optional: asciinema/video slides inserted between PDF pages, e.g.
+  # embeds:
+  #   - after: 3
+  #     type: asciinema
+  #     url: "https://asciinema.org/a/RECORDING_ID"
+  #     title: "Live demo"
+  embeds: []
 
 # Video recordings
 videos: []
