@@ -21,6 +21,11 @@ slides:
   pdf: "slides.pdf"
   page_count: 8
   download_enabled: true
+  embeds:
+    - after: 4
+      type: video
+      url: "https://www.youtube.com/watch?v=DzX9Vi_UQ8o"
+      title: "Conference Recording"
 
 # Video recordings
 videos:

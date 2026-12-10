@@ -148,6 +148,7 @@ slides:
   page_count: 0          # Set by process-slides.sh or manually after processing
   external_url: ""       # Optional link to external slide deck
   download_enabled: true # Show PDF download button in viewer
+  embeds: []             # Optional: asciinema/video slides inserted between PDF pages (see below)
 
 videos: []               # Optional: list of { url, label }
 resources: []            # Optional: list of { title, url }
@@ -163,6 +164,40 @@ oembed:
   provider_name: ""
   provider_url: ""
 ```
+
+#### Inline embeds between slides
+
+Recordings can be placed *between* PDF pages (e.g. a live demo after the slide
+that introduces it). Add them to `slides.embeds`; each entry is inserted after
+the given PDF page and becomes a numbered slide of its own:
+
+```yaml
+slides:
+  page_count: 12
+  embeds:
+    - after: 3                          # inserted after PDF page 3
+      type: asciinema
+      url: "https://asciinema.org/a/123456"
+      title: "Live demo: token replay"  # optional caption
+    - after: 7
+      type: video
+      url: "https://www.youtube.com/watch?v=VIDEO_ID"
+      title: "Recorded walkthrough"
+    - after: 12
+      type: video
+      url: "/videos/closing-demo.mp4"   # native playback for mp4/webm/ogv
+```
+
+- `type` — `asciinema` or `video` (default)
+- `url` — full asciinema URL (or bare recording id), YouTube (`watch`, `shorts`,
+  `youtu.be`, `embed`), Vimeo, or a direct video file
+- `embed_url` — optional override if you need a custom iframe URL
+- `title` — optional caption rendered above the embed
+- `after` — 1-based PDF page number; out-of-range values are skipped with a
+  build warning
+
+The counter, keyboard/touch navigation, grid overview and fullscreen all treat
+embed slides exactly like image slides.
 
 #### Shortcodes
 
